@@ -14,9 +14,12 @@ neuron, each with its learned 16-bit truth table as the INIT value) was
 its verification chain. The exported net was verified bit-exact against the
 Julia model over 500 MNIST test images in iverilog (0 mismatches), the
 synthesized netlist was verified equal to the source Verilog on the same
-500 images, and the full UART path (image in → digit out) is exercised in
-Verilator (`make -f Makefile.sim sim n=500`; the run is slow — real-time
-115200 baud bit-banging — spot-check 20 for a quick pass).
+500 images, the full UART path (image in → digit out) passed a 20/20
+Verilator run (the 500-image TB run has a known receiver race at image
+438 — a testbench artifact, not a DUT issue), and — **verified on real
+Tang Primer 25K hardware: 500/500 agreement with the Julia model, 486/500
+(97.20%) against the true labels** (`send_batch.py`, SRAM-loaded
+`design_primer25k.fs`).
 
 ## Protocol
 
