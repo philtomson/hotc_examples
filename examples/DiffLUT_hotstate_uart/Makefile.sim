@@ -1,13 +1,17 @@
 # Makefile.sim — Verilator end-to-end simulation: UART image in, digit out.
-#   make sim n=20        simulate 20 images from gen/images.hex
-#   make sim n=500       full 500-image test set
+#   make -f Makefile.sim sim n=20                      # 20 images, 50 MHz UART timing (Primer 25K)
+#   make -f Makefile.sim sim n=500                     # full 500-image test set
+#   make -f Makefile.sim sim n=20 bitp=234 build=build_tang9k   # 27 MHz UART timing (Tang Nano 9K)
 IP_DIR    = ../../IP
-BUILD     = build_primer25k
 
 n        ?= 20
+bitp     ?= 434
+BUILD    ?= build_primer25k
+LOGIC_NET ?= logic_net.v
+OBJDIR   = obj_dir_$(BUILD)
 
 VSRCS = tb_dlut_uart.v dlut_hw_top_uart.v dlut_uart_loader_template.v \
-        image_reg.v argmax10.v logic_net.v lut4_sim.v \
+        image_reg.v argmax10.v $(LOGIC_NET) lut4_sim.v \
         $(BUILD)/uart_tx_template.v $(BUILD)/uart_rx_template.v \
         $(IP_DIR)/hotstate.sv $(IP_DIR)/microcode.sv $(IP_DIR)/control.sv \
         $(IP_DIR)/next_address.sv $(IP_DIR)/timer.sv $(IP_DIR)/variable.sv \
@@ -17,5 +21,5 @@ VSRCS = tb_dlut_uart.v dlut_hw_top_uart.v dlut_uart_loader_template.v \
 
 sim:
 	verilator --timing --cc -Wno-fatal -Wno-WIDTHTRUNC --exe --build -j 4 \
-	  $(VSRCS) sim_main.cpp --top tb_dlut_uart
-	./obj_dir/Vtb_dlut_uart +n=$(n)
+	  --Mdir $(OBJDIR) $(VSRCS) sim_main.cpp --top tb_dlut_uart
+	$(OBJDIR)/Vtb_dlut_uart +n=$(n) +bitp=$(bitp)

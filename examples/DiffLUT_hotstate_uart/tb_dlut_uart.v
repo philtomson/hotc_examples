@@ -16,7 +16,8 @@
 module tb_dlut_uart;
     localparam IMG_BYTES = 784;
     localparam CLK_HALF  = 10;        // 50 MHz (20 ns period)
-    localparam BITP      = 434;       // 115200 baud @ 50 MHz
+    // 115200 baud: 434 cycles/bit @ 50 MHz (Primer 25K), 234 @ 27 MHz (9K)
+    integer BITP = 434;
 
     reg clk = 0, rst_n = 0, uart_rxd = 1;
     wire uart_txd, done_led;

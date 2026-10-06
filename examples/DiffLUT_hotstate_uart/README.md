@@ -88,6 +88,22 @@ are logically dead. The deployed build keeps LUT4s as opaque primitives and
 ships them anyway (~1085 LUT4s, ~4.7% of the board); see the exporter
 README for the measurement and the options if board resources ever matter.
 
+## Tang Nano 9K (GW1NR-9C): does not fit
+
+`Makefile.synth_tang9k` builds the 27 MHz variant (UART hotstates generated
+from the shared sources via the CLK_HZ/BAUD convention; the 20-image
+Verilator sim passes with `bitp=234 build=build_tang9k`). With every
+bit-exact reduction applied (`export/prune_dead_neurons.py`: 1085 dead
+neurons removed, 500/500 image check; `export_verilog.py --light-reg`:
+adder-tree pipeline trimmed, DFF 4430 → 2871, 500/500 image check) the
+design still fails placement: **LUT4 6864/8640 (79%), ALU 774, DFF 2907 —
+"Unable to find legal placement"**, reproducible across nextpnr seeds. The
+floor is structural: 1915 neurons + trees ≈ 3400 LUT4, plus a 2076-FF image
+register that cannot move to BSRAM (the neurons need combinational random
+access), and GW1N's LUT4+DFF slice pairing inflates effective usage past
+what the placer will legally pack. A smaller trained model (fewer neurons)
+would fit; the full 2000+1000 network belongs on the 25K.
+
 ## Notes
 
 - The network is **fully combinational between register stages** — the

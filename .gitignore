@@ -11,7 +11,7 @@ pnr_*.json
 *.jed
 
 # Verilator sim build output
-obj_dir/
+obj_dir*/
 *.vcd
 
 # Editor/OS cruft

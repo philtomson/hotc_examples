@@ -13,10 +13,14 @@ the result byte regardless of the LED display, and `send_batch.py` **without**
 
 ```bash
 python3 pack_weights.py
-make -f Makefile.synth_tang20k pack BAUD=2000000
+make -f Makefile.synth_tang20k pack      # checked-in microcode is already timed for 2 Mbaud
 make -f Makefile.synth_tang20k prog
 python3 send_batch.py /dev/ttyUSB1 --baud 2000000      # no --leds
 ```
+(Changing the baud rate here means regenerating the UART microcode with hotc —
+the `BAUD=` timing knob exists only in the c_parser_hotwright tree; the
+checked-in machines in hotc_examples are fixed at the rate they were built
+for.)
 
 Expect `100/100` and ~34 s for the weight load. If instead it streams the
 weights at full line rate and then times out waiting for sample 0, that is the
