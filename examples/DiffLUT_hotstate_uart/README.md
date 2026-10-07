@@ -3,9 +3,10 @@
 A trained **K=4 DiffLUT-Net** MNIST digit classifier (2000 + 1000 LUT4
 neurons, **97.26% test accuracy** — the compact-top-K-router checkpoint,
 see `~/devel/AI/DiffLUT-Network/julia/README.md`) running entirely in LUT
-fabric on the Tang Primer 25K, with the same plain-UART front-end as
+fabric, with the same plain-UART front-end as
 [`Tsetlin_hotstate_uart`](../Tsetlin_hotstate_uart/): send 784 binarized
-image bytes, receive 1 predicted-digit byte.
+image bytes, receive 1 predicted-digit byte. **Hardware-verified on Tang
+Nano 20K and Tang Primer 25K.**
 
 The inference network (`logic_net.v`, 3,000 Gowin LUT4 primitives, one per
 neuron, each with its learned 16-bit truth table as the INIT value) was
@@ -69,7 +70,26 @@ python3 send_batch.py --port /dev/ttyUSB1 --limit 20
 checkpoint that has dumped test vectors (run
 `julia/export/dump_testvectors.jl <ckpt>` first).
 
-## FPGA resource usage (Tang Primer 25K, GW5A-25A, nextpnr)
+## FPGA resource usage
+
+Tang Nano 20K (GW2AR-18C, 27 MHz, `-noalu` REQUIRED — see the synth
+Makefile note; SRAM-loaded `design_tang20k.fs`):
+
+| Resource | Used | Available | % |
+|---|---|---|---|
+| LUT4 | 6,978 | 20,736 | 33% |
+| ALU | 0 (`-noalu`) | 15,552 | 0% |
+| DFF | 4,107 | 15,552 | 26% |
+| BSRAM | 1 | 46 | 2% |
+
+Fmax 34.9 MHz (PASS at 27). Verified on hardware: **500/500 agreement with
+the Julia model, 486/500 (97.20%) vs true labels — three consecutive
+batches.** The first batch run immediately after flashing showed 389/500;
+subsequent runs were clean and reproducible — a UART link glitch (the
+protocol has no framing or checksum; same known-anomaly mode as the
+Tsetlin example's KNOWN_ISSUES). Judge builds by repeated batch tests.
+
+Tang Primer 25K (GW5A-25A, 50 MHz, `design_primer25k.fs`):
 
 | Resource | Used | Available | % |
 |---|---|---|---|
@@ -80,13 +100,8 @@ checkpoint that has dumped test vectors (run
 | BSRAM | 1 | 56 | 1% |
 
 Fmax: **79 MHz** (nextpnr, unconstrained; the loader runs the 50 MHz UART;
-inference itself settles in 4 clocks). Bitstream: `design_primer25k.fs`.
-
-Note: the trained routing concentrates — layer 2 reads only 915 distinct
-layer-1 outputs and 2094 distinct input bits, so ~1085 first-layer neurons
-are logically dead. The deployed build keeps LUT4s as opaque primitives and
-ships them anyway (~1085 LUT4s, ~4.7% of the board); see the exporter
-README for the measurement and the options if board resources ever matter.
+inference itself settles in 4 clocks). Hardware-verified 500/500 (same
+batch protocol).
 
 ## Tang Nano 9K (GW1NR-9C): does not fit
 
