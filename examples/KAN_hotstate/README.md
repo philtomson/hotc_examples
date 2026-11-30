@@ -94,7 +94,14 @@ LUT/MUX mapping is very different (LUT1 329 → 825, MUX2_LUT5 391 → 749), and
 exported as structural Verilog and placed and routed by the Gowin IDE classifies
 100/100, so **the fault is in nextpnr-himbaechel/apycula's handling of the 0.70+
 netlist**, not in yosys. Gowin's flow kept every flop and DSP cell but dropped about
-170 LUTs (likely 0.71's extra LUT1 buffers), so those are the first suspect. If
+170 LUTs (likely 0.71's extra LUT1 buffers). That first suspect didn't hold up: a
+0.71 build with `-nowidelut` (13 LUT1s instead of ~700, no MUX2_LUTx trees) is
+also dead, as is `-nodsp`. The current lead is nextpnr #1962 (merged
+2026-11-30, after oss-cad-suite 20261127): some GW2A-18 BSRAM tiles fail unless
+unused "don't care" inputs are tied to VCC rather than ground, and the vendor
+leaves them unrouted. That is site-dependent, which would fit 0.56 and 0.71
+netlists placing KAN's 11 SPX9 block RAMs differently. Retest with a nightly
+that includes it. If
 your yosys is newer than 0.56, pass the older one explicitly:
 
 ```bash
