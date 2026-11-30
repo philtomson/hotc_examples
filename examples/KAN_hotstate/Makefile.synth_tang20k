@@ -92,11 +92,23 @@ all: pack
 #                                       "unable to place cell
 #                                       ...states_$buf_Y of type $buf".
 #   yosys 0.69+117 +                    IDENTICAL failure on a fresh nightly
-#   nextpnr 0.11.1-31                   with BOTH tools newer. Not fixed
-#                                       upstream -- do not assume a newer
-#                                       oss-cad-suite helps; retest cheaply
-#                                       (3 s synth + count $buf) before
-#                                       spending a build on it.
+#   nextpnr 0.11.1-31                   with BOTH tools newer.
+#
+# Re-measured 2026-11-30 (oss-cad-suite 20261127: nextpnr 0.11.1-132,
+# apycula 0.37.dev7 e6dc4a6bc):
+#
+#   yosys 0.56+186                      RUNS: 100/100 on hardware. The newer
+#                                       nextpnr/apycula are fine.
+#   yosys 0.71+134                      0 $buf (gone since 0.70), places and
+#                                       packs cleanly -- and is DEAD: no
+#                                       heartbeat on led[5].
+#   yosys 0.71+134 -nodsp               also DEAD, so the MULT9X9/MULT18X18
+#                                       cells 0.7x infers are not the cause.
+#
+# So "0 $buf" is NOT a sufficient retest any more: only the heartbeat (and a
+# classification run) counts. Root cause in the 0.70+ netlist still open; it
+# maps LUTs very differently (LUT1 329->825, MUX2_LUT5 391->749) and turns
+# five sdram.v FSM flops into DFFS/DFFSE.
 #
 # The 3 $buf are NOT junk. They are wide alias buffers on `states` (253 bits),
 # `effective_state_value` (253 bits) and `combined` (16 bits) -- vectors the RTL

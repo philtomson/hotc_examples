@@ -69,7 +69,7 @@ The checked-in UART machines in `build_tang20k/` are built for **54 MHz /
 Verified: the bitstream this produces is **byte-identical** to the one tested
 100/100 on hardware — when built with the pinned yosys below.
 
-### Toolchain versions — yosys 0.56 works, 0.69 does not
+### Toolchain versions — yosys 0.56 works, 0.69–0.71 do not
 
 **Build this with yosys 0.56.** Newer yosys produces a netlist that either will
 not place or, worse, places cleanly and does not run.
@@ -79,8 +79,18 @@ not place or, worse, places cleanly and does not run.
 | **0.56+186** | 0.11.1-26 | **works** — places, packs, runs on hardware |
 | 0.69+62 | 0.11.1-26 | P&R fails: `unable to place cell ...states_$buf_Y of type $buf` |
 | 0.69+117 | 0.11.1-31 | identical failure — a newer nightly does **not** fix it |
+| **0.56+186** | 0.11.1-132 | **works** — **100/100 on hardware** (2026-11-30), with apycula 0.37.dev7 e6dc4a6bc |
+| 0.71+134 | 0.11.1-132 | places and packs cleanly, **no `$buf`** — and the board is **dead** (no heartbeat) |
+| 0.71+134 `-nodsp` | 0.11.1-132 | also **dead**, so the MULT9X9/MULT18X18 cells 0.7x infers are not the cause |
 
-Measured 2026-09-22, same sources and flags, only the toolchain differing. If
+The first three rows were measured 2026-09-22, the last three 2026-11-30 (oss-cad-suite
+20261127; yowasp 0.70 also synthesizes with no `$buf`, not built further). Same
+sources and flags, only the toolchain differing. So the new nextpnr and apycula are
+fine, and the `$buf` symptom is gone since yosys 0.70, but 0.70+ netlists still
+don't run: something else in them breaks this design. In the dead 0.71 netlist the
+LUT/MUX mapping is very different (LUT1 329 → 825, MUX2_LUT5 391 → 749), and five
+`sdram.v` state-machine flops become set-type (DFFS/DFFSE). The root cause is still
+open. If
 your yosys is newer than 0.56, pass the older one explicitly:
 
 ```bash
@@ -208,8 +218,9 @@ essentially nothing here.
 ## Known issues
 
 **Yosys newer than 0.56 does not produce a working bitstream for this design.**
-See "Toolchain versions" above — 0.69 fails P&R, and the obvious workaround
-produces a silently dead board.
+See "Toolchain versions" above. 0.69 fails P&R, and the obvious workaround
+produces a silently dead board. 0.71 places cleanly and is also silently dead,
+with or without DSP inference.
 
 **The on-board BL616 USB-serial bridge is intermittent in the FPGA→host
 direction** on the unit used for bring-up. Over one session it went dead for
