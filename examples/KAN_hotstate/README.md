@@ -82,6 +82,7 @@ not place or, worse, places cleanly and does not run.
 | **0.56+186** | 0.11.1-132 | **works** — **100/100 on hardware** (2026-11-30), with apycula 0.37.dev7 e6dc4a6bc |
 | 0.71+134 | 0.11.1-132 | places and packs cleanly, **no `$buf`** — and the board is **dead** (no heartbeat) |
 | 0.71+134 `-nodsp` | 0.11.1-132 | also **dead**, so the MULT9X9/MULT18X18 cells 0.7x infers are not the cause |
+| 0.71+134 netlist → **Gowin IDE** P&R | (gw_sh 1.9.12.03) | **100/100 on hardware**: yosys 0.71's synthesis is correct |
 
 The first three rows were measured 2026-09-22, the last three 2026-11-30 (oss-cad-suite
 20261127; yowasp 0.70 also synthesizes with no `$buf`, not built further). Same
@@ -89,8 +90,11 @@ sources and flags, only the toolchain differing. So the new nextpnr and apycula 
 fine, and the `$buf` symptom is gone since yosys 0.70, but 0.70+ netlists still
 don't run: something else in them breaks this design. In the dead 0.71 netlist the
 LUT/MUX mapping is very different (LUT1 329 → 825, MUX2_LUT5 391 → 749), and five
-`sdram.v` state-machine flops become set-type (DFFS/DFFSE). The root cause is still
-open. If
+`sdram.v` state-machine flops become set-type (DFFS/DFFSE). The same 0.71 netlist
+exported as structural Verilog and placed and routed by the Gowin IDE classifies
+100/100, so **the fault is in nextpnr-himbaechel/apycula's handling of the 0.70+
+netlist**, not in yosys. Gowin's flow kept every flop and DSP cell but dropped about
+170 LUTs (likely 0.71's extra LUT1 buffers), so those are the first suspect. If
 your yosys is newer than 0.56, pass the older one explicitly:
 
 ```bash

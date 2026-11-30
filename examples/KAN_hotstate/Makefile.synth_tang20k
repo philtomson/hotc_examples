@@ -105,10 +105,16 @@ all: pack
 #   yosys 0.71+134 -nodsp               also DEAD, so the MULT9X9/MULT18X18
 #                                       cells 0.7x infers are not the cause.
 #
+#   yosys 0.71+134 netlist, exported   100/100 on hardware: yosys 0.71's
+#   as structural Verilog and placed   synthesis is CORRECT. The fault is in
+#   by the Gowin IDE (gw_sh 1.9.12.03) nextpnr-himbaechel/apycula's handling
+#                                       of the 0.70+ netlist.
+#
 # So "0 $buf" is NOT a sufficient retest any more: only the heartbeat (and a
-# classification run) counts. Root cause in the 0.70+ netlist still open; it
-# maps LUTs very differently (LUT1 329->825, MUX2_LUT5 391->749) and turns
-# five sdram.v FSM flops into DFFS/DFFSE.
+# classification run) counts. The 0.70+ netlist maps LUTs very differently
+# (LUT1 329->825, MUX2_LUT5 391->749) and turns five sdram.v FSM flops into
+# DFFS/DFFSE; Gowin's flow dropped ~170 LUTs (likely those LUT1s), so they are
+# the first suspect on the nextpnr/apycula side.
 #
 # The 3 $buf are NOT junk. They are wide alias buffers on `states` (253 bits),
 # `effective_state_value` (253 bits) and `combined` (16 bits) -- vectors the RTL
