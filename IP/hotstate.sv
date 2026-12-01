@@ -341,6 +341,9 @@ timer #(.NUM_TIMERS(NUM_TIMERS),
      );
  end else begin : no_timer
      assign count_out = 1'b0;
+     // control.sv still reads timer_done: tie it off rather than leave it
+     // undriven (yosys >= 0.59's synth_gowin no longer zeroes undriven nets).
+     assign timer_done = {TIMER_BITS{1'b0}};
  end
 endgenerate
  
@@ -365,6 +368,13 @@ switch #(.ADR_BUS_WIDTH(NUM_ADR_BITS),
 .rst (rst),
 .ready(switch_ready)
 );
+end else begin : no_switch
+    // Without a switch table nothing drives these; next_address.sv still
+    // reads switch_adr. Tie them off: yosys >= 0.59's synth_gowin stopped
+    // running `setundef -undriven -zero`, so an undriven net reaches
+    // nextpnr/apicula as a floating input instead of a 0.
+    assign switch_adr   = {NUM_ADR_BITS{1'b0}};
+    assign switch_ready = 1'b0;
 end
 endgenerate
 

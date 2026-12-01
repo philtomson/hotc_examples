@@ -67,64 +67,43 @@ The checked-in UART machines in `build_tang20k/` are built for **54 MHz /
 2 Mbaud**. Changing the baud requires hotc.
 
 Verified: the bitstream this produces is **byte-identical** to the one tested
-100/100 on hardware — when built with the pinned yosys below.
+100/100 on hardware.
 
-### Toolchain versions — yosys 0.56 works, 0.69–0.71 do not
+### Toolchain versions — any current yosys works (since 2026-12-01)
 
-**Build this with yosys 0.56.** Newer yosys produces a netlist that either will
-not place or, worse, places cleanly and does not run.
+**Root cause found and fixed (2026-12-01).** `top.v` instantiated `Gowin_rPLL`
+without connecting its `reset` port. yosys up to 0.58 hid that: `synth_gowin` ran
+`setundef -undriven -zero` on every design, tying the floating input to 0. yosys
+0.59 made that step opt-in (commit `8f6d63c08`, "synth_gowin: make setundef an off
+by default option"). From 0.59 on, the PLL's RESET reached nextpnr/apicula
+undriven, the bitstream configured, and nothing ran: no clock, so not even the
+free-running heartbeat. The Gowin IDE ties undriven inputs off itself, which is why
+the same netlist worked there. `top.v` now drives `.reset(1'b0)`, and `IP/hotstate.sv`
+ties off `switch_adr`, `switch_ready` and `timer_done` in machines with no switch
+table or timers, which were also left undriven.
 
-| yosys | nextpnr-himbaechel | result |
-|---|---|---|
-| **0.56+186** | 0.11.1-26 | **works** — places, packs, runs on hardware |
-| 0.69+62 | 0.11.1-26 | P&R fails: `unable to place cell ...states_$buf_Y of type $buf` |
-| 0.69+117 | 0.11.1-31 | identical failure — a newer nightly does **not** fix it |
-| **0.56+186** | 0.11.1-132 | **works** — **100/100 on hardware** (2026-11-30), with apycula 0.37.dev7 e6dc4a6bc |
-| 0.71+134 | 0.11.1-132 | places and packs cleanly, **no `$buf`** — and the board is **dead** (no heartbeat) |
-| 0.71+134 `-nodsp` | 0.11.1-132 | also **dead**, so the MULT9X9/MULT18X18 cells 0.7x infers are not the cause |
-| 0.71+134 netlist → **Gowin IDE** P&R | (gw_sh 1.9.12.03) | **100/100 on hardware**: yosys 0.71's synthesis is correct |
+Verified 2026-12-01 on a Tang Nano 20K (oss-cad-suite 20261201: yosys 0.71+164,
+nextpnr-himbaechel 0.11.1-144, apycula 0.37.dev16): **100/100** with the fix and
+yosys 0.71. Without it, the matrix was:
 
-The first three rows were measured 2026-09-22, the last three 2026-11-30 (oss-cad-suite
-20261127; yowasp 0.70 also synthesizes with no `$buf`, not built further). Same
-sources and flags, only the toolchain differing. So the new nextpnr and apycula are
-fine, and the `$buf` symptom is gone since yosys 0.70, but 0.70+ netlists still
-don't run: something else in them breaks this design. In the dead 0.71 netlist the
-LUT/MUX mapping is very different (LUT1 329 → 825, MUX2_LUT5 391 → 749), and five
-`sdram.v` state-machine flops become set-type (DFFS/DFFSE). The same 0.71 netlist
-exported as structural Verilog and placed and routed by the Gowin IDE classifies
-100/100, so **the fault is in nextpnr-himbaechel/apycula's handling of the 0.70+
-netlist**, not in yosys. Gowin's flow kept every flop and DSP cell but dropped about
-170 LUTs (likely 0.71's extra LUT1 buffers). That first suspect didn't hold up: a
-0.71 build with `-nowidelut` (13 LUT1s instead of ~700, no MUX2_LUTx trees) is
-also dead, as is `-nodsp`. The current lead is nextpnr #1962 (merged
-2026-11-30, after oss-cad-suite 20261127): some GW2A-18 BSRAM tiles fail unless
-unused "don't care" inputs are tied to VCC rather than ground, and the vendor
-leaves them unrouted. That is site-dependent, which would fit 0.56 and 0.71
-netlists placing KAN's 11 SPX9 block RAMs differently. Retest with a nightly
-that includes it. If
-your yosys is newer than 0.56, pass the older one explicitly:
+| yosys | result without the fix (nextpnr/apycula from the 20261201 nightly) |
+|---|---|
+| 0.56, 0.57, 0.58 | works |
+| 0.59, 0.67, 0.68, 0.70, 0.71 | dead: no heartbeat (0.62, 0.63, 0.66 crash in synthesis) |
+| 0.71 with `synth_gowin -setundef` | works, which confirmed the cause |
 
-```bash
-make -f Makefile.synth_tang20k prog YOSYS=/path/to/yosys-0.56
-```
-
-Yosys ≥ ~0.6x runs in buffered-normalized mode and leaves three `$buf` cells in
-`top`, on `states` (253 bits), `effective_state_value` (253 bits) and `combined`
-(16 bits) — vectors the RTL assembles from many separate per-bit drivers. They
-carry real connectivity; they are not junk to be stripped.
-
-Do not "fix" this with `techmap t:$buf`. It places and packs perfectly and the
-resulting bitstream is **dead** — `led[5]` is a free-running heartbeat outside
-reset and never blinks, because techmap deleted those 253-bit alias nets. The
-documented exit, `bufnorm -conn`, removes the buffers correctly but then breaks
-P&R on the in-package SDRAM (`Unconstrained IO:IO_sdram_dq_IOBUF_IO_9`), since
-this `.cst` deliberately constrains no SDRAM pins and himbaechel auto-assigns
-them.
+Found by bisecting yosys `v0.58..v0.59` with an automated hardware test (build,
+load to SRAM, classify 3 images over UART). The earlier `$buf` failure of 0.69 (P&R
+refused three alias buffers) is gone since 0.70.
 
 **On this flow, a clean P&R and a packed `.fs` prove nothing about the design.**
-Check the heartbeat LED before believing a build. Not yet reported upstream;
-`Makefile.synth_tang20k` carries the full matrix and a `BUFFIX` A/B knob
-(empty by default, deliberately).
+Check the heartbeat LED, or run `send_batch.py`, before believing a build. Read
+yosys's "is used but has no driver" warnings too: since 0.59 each one reaches
+the bitstream as a floating input.
+
+**Running batches back to back:** after `send_batch.py` finishes, a second run
+without reloading the bitstream gets sample 0 wrong (seen with every yosys
+version). Reload the bitstream (or power-cycle) between batches.
 
 ## Running it
 
@@ -228,10 +207,9 @@ essentially nothing here.
 
 ## Known issues
 
-**Yosys newer than 0.56 does not produce a working bitstream for this design.**
-See "Toolchain versions" above. 0.69 fails P&R, and the obvious workaround
-produces a silently dead board. 0.71 places cleanly and is also silently dead,
-with or without DSP inference.
+**Fixed 2026-12-01: yosys newer than 0.58 gave a dead board** because the rPLL's
+`reset` input was left unconnected (see "Toolchain versions" above). Any current
+yosys works now.
 
 **The on-board BL616 USB-serial bridge is intermittent in the FPGA→host
 direction** on the unit used for bring-up. Over one session it went dead for
