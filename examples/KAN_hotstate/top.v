@@ -40,7 +40,10 @@ module top (
     Gowin_rPLL pll (
         .clkout(clk),
         .clkoutp(clk_sdram),
-        .clkin(sys_clk)
+        .clkin(sys_clk),
+        .reset(1'b0)   // MUST be driven: yosys >= 0.59 leaves an unconnected
+                       // input floating, and a floating rPLL RESET gave a
+                       // dead board (no clock, no heartbeat) on the open flow
     );
 
     // Power-on reset stretch, same shape as KAN_LUT's nano20k_top.sv --

@@ -82,62 +82,24 @@ all: pack
 # a hierarchy check that runs first doesn't know about those cells yet and
 # errors on any design that instantiates a Gowin primitive. Same fix
 # examples/hdmi_gpu's Makefile.synth_tang20k already documents.
-# KNOWN-GOOD YOSYS: 0.56. Newer yosys is NOT usable for this design.
+# YOSYS: any current version works (verified 2026-12-01: yosys 0.71+164 with
+# nextpnr-himbaechel 0.11.1-144 and apycula 0.37.dev16, 100/100 on hardware).
 #
-# Measured 2026-09-22, same sources, same flags, only the toolchain differing:
+# History: yosys 0.59..0.71 gave a DEAD board (configured, no clock, no
+# heartbeat) because top.v left the rPLL's `reset` port unconnected. yosys
+# <= 0.58's synth_gowin always ran `setundef -undriven -zero`, which hid it;
+# 0.59 made that opt-in (yosys commit 8f6d63c08), so the floating RESET
+# reached nextpnr/apicula. Bisected v0.58..v0.59 on hardware 2026-12-01. top.v
+# now drives .reset(1'b0), and IP/hotstate.sv ties off the nets it left
+# undriven (switch_adr/switch_ready/timer_done) in machines with no switch
+# table or timers. Since 0.59, every "is used but has no driver" warning in
+# synth_tang20k.log reaches the bitstream as a floating input, so read them.
+# (The 0.69 "$buf ... unable to place" failure is gone since 0.70.)
 #
-#   yosys 0.56+186                      0 $buf in top; places, packs, and RUNS
-#                                       on hardware. This is the pinned version.
-#   yosys 0.69+62                       3 $buf in top; nextpnr-himbaechel stops:
-#                                       "unable to place cell
-#                                       ...states_$buf_Y of type $buf".
-#   yosys 0.69+117 +                    IDENTICAL failure on a fresh nightly
-#   nextpnr 0.11.1-31                   with BOTH tools newer. Not fixed
-#                                       upstream -- do not assume a newer
-#                                       oss-cad-suite helps; retest cheaply
-#                                       (3 s synth + count $buf) before
-#                                       spending a build on it.
+# On this flow a clean P&R and a packed .fs prove nothing: check the led[5]
+# heartbeat, or run send_batch.py, before believing a build.
 #
-# The 3 $buf are NOT junk. They are wide alias buffers on `states` (253 bits),
-# `effective_state_value` (253 bits) and `combined` (16 bits) -- vectors the RTL
-# assembles from many separate per-bit drivers (see the per-bit always blocks in
-# IP/microcode.sv). Buffered-normalized mode inserts one buffer per such vector
-# to give it a single driving port, so they carry real connectivity.
-#
-# Workarounds tried, none acceptable:
-#
-#   bufnorm -conn / -bits   The documented exit from buffered-normalized mode,
-#                           and semantically the right operation (replace the
-#                           buffers with direct connections). Removes the $buf,
-#                           then P&R dies with
-#                           "Unconstrained IO:IO_sdram_dq_IOBUF_IO_9".
-#                           This cst deliberately constrains NO SDRAM pins: the
-#                           in-package SDRAM is auto-assigned by himbaechel, and
-#                           -conn disturbs the IO net naming that depends on.
-#                           Same error on the new nightly.
-#
-#   techmap t:$buf          Places and packs CLEANLY -- and produces a DEAD
-#                           bitstream. led[5] is a free-running heartbeat
-#                           outside reset (top.v) and does not blink; confirmed
-#                           dark with BOTH kan_tang20k.cst and
-#                           kan_tang20k_extuart.cst, against 0.56 builds on the
-#                           same cst files that do blink. It "works" by deleting
-#                           those 253-bit alias nets, which is why the result
-#                           has no clock.
-#
-#                           => On this flow a clean P&R + gowin_pack proves
-#                           NOTHING about the design. Check the heartbeat.
-#
-# 0.69 differs beyond the buffers: it infers MULT18X18/MULT9X9 DSP macros 0.56
-# does not, moves 3 flops DFF->DFFS, and shifts the LUT mix. -nodsp drops the
-# DSPs but the $buf and the LUT delta remain, so DSP inference is not the cause.
-# The hotstate IP alone (-top kan_control) shows 0 $buf on both versions -- the
-# buffers appear only once everything is flattened into top, so there is no
-# small reproducer. Root cause not isolated; not yet reported upstream.
-#
-# BUFFIX is the A/B knob that found this, and is EMPTY by default on purpose.
-# Do not enable it to "fix" a $buf P&R failure: it hides the failure rather than
-# fixing it. Use yosys 0.56:  make -f Makefile.synth_tang20k prog YOSYS=/usr/local/bin/yosys
+# BUFFIX: an A/B hook between mapping and JSON writeout, EMPTY by default.
 BUFFIX ?=
 
 # synth_gowin's -json shortcut is deliberately NOT used, so that BUFFIX can be
